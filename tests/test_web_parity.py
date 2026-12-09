@@ -391,9 +391,18 @@ class TestWebSourcesExist(unittest.TestCase):
 
     def test_the_two_builds_carry_the_same_game(self):
         """The wrapper is the only difference; a standalone page that had
-        drifted from the artifact would be a second game to keep in step."""
+        drifted from the artifact would be a second game to keep in step.
+
+        The artifact build is gitignored, so a FRESH CLONE does not have one
+        and this would fail for a reason that has nothing to do with the game.
+        It skips instead, and says what to run - a suite that is red on a clean
+        checkout teaches everybody to ignore a red suite.
+        """
+        bundled = WEB / "cryptowarz.artifact.html"
+        if not bundled.exists():
+            self.skipTest("no artifact build in this tree - run `make web` first")
         page = (ROOT / "docs" / "index.html").read_text()
-        bundle = (WEB / "cryptowarz.artifact.html").read_text()
+        bundle = bundled.read_text()
         end = bundle.index("</style>") + len("</style>")
         self.assertIn(bundle[bundle.index("<style>"):end], page, "the styles drifted")
         self.assertIn(bundle[end:].strip(), page, "the game drifted")

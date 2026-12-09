@@ -208,65 +208,112 @@ def main() -> int:
     return 1 if problems else 0
 
 
-def grade_table():
-    """Does every letter on the ladder catch anything?
+def _one_run(seed, strategy, tier):
+    """A whole run, played by a bot, at a given tier."""
+    from cryptowarz.stations import STATIONS
 
-    The old ladder had a dead bottom half - D and C together caught 3% of runs
-    while F swallowed 41% - because the outcome distribution is bimodal. A
-    grade nothing can earn is decoration, so this counts them.
+    game = Game(seed=seed, tier=tier)
+    for _ in range(DAYS):
+        if game.finished:
+            break
+        try:
+            strategy(game)
+        except (ValueError, KeyError):
+            pass
+        options = [s.name for s in STATIONS if s.name != game.station.name]
+        try:
+            game.travel(game.rng.choice(options))
+        except ValueError:
+            break
+        _answer(game)
+    game.finished = True
+    return game
+
+
+#: A grade counts as live at a tier if it catches this share of its runs.
+LIVE_SHARE = 0.02
+#: Below this it is not reachable there at all. Set with headroom over the
+#: rarest grade the ladder currently earns - 1% on the hard tiers - so that a
+#: real collapse to zero fails and ordinary rarity does not.
+REACHABLE_SHARE = 0.004
+#: No single letter may take more than this share of ONE tier. The hard tiers
+#: are MEANT to be mostly failures: E takes 54% of tier 5 and that is the tier
+#: doing its job. But a ladder where one letter takes two runs in three has
+#: stopped saying anything. Undoing the E/F split would put tier 5's F at 77%
+#: and trip this, which is the regression it mainly guards.
+COLLAPSE_SHARE = 0.65
+#: And how many grades a tier must actually land in.
+MIN_LIVE_GRADES = 5
+#: How many runs per tier. High enough that a grade genuinely worth 1% does not
+#: read as 0%: at 250 it did, and the false alarm cost more than the runtime
+#: ever would.
+GRADE_RUNS = 1000
+
+
+def grade_table():
+    """Does the ladder tell outcomes apart, AT EVERY TIER?
+
+    Two defects in the first version of this guard, and the second is the more
+    interesting one.
+
+    It summed the tiers together before checking anything, so a grade nobody
+    could reach on the hard tiers hid behind the easy ones - which is the exact
+    shape of bug it was written to catch, in the guard itself.
+
+    And it ran 250 runs a tier, which cannot see a 1% grade: the rarest grades
+    read as 0% and a collapse got reported that was not there. An under-powered
+    guard does not merely miss regressions, it INVENTS them, and a guard that
+    cries wolf is ignored exactly like one that never fires.
+
+    What it still cannot do is diagnose the problem it was born from. F
+    swallowing 41% of runs was never an occupancy failure - those runs really
+    did all end in the same place - it was one letter doing two jobs, and no
+    distribution test finds that. The printed table is what found it. The table
+    is the deliverable; these thresholds are a backstop.
     """
     import collections
 
-    from cryptowarz.progress import DEBT_GRADE, GRADES, run_grade
-    from cryptowarz.stations import STATIONS
-
-    def one(seed, strategy, tier):
-        game = Game(seed=seed, tier=tier)
-        for _ in range(DAYS):
-            if game.finished:
-                break
-            try:
-                strategy(game)
-            except (ValueError, KeyError):
-                pass
-            options = [s.name for s in STATIONS if s.name != game.station.name]
-            try:
-                game.travel(game.rng.choice(options))
-            except ValueError:
-                break
-            _answer(game)
-        game.finished = True
-        return game
+    from cryptowarz.progress import DEBT_GRADE, GRADES, TIERS, run_grade
 
     order = [letter for _, letter, _ in GRADES[:-1]] + [DEBT_GRADE, "F"]
     strategy = dict(STRATEGIES)["+ clear the debt"]
     print("  THE GRADE LADDER")
-    print(f"  {GRADE_RUNS} runs of a sensible strategy, per tier.")
+    print(f"  {GRADE_RUNS:,} runs of a sensible strategy, per tier.")
     print()
-    print("  " + " " * 8 + "".join(f"{g:>7}" for g in order))
-    seen = collections.Counter()
-    for tier in (1, 3, 5):
-        counts = collections.Counter(run_grade(one(i, strategy, tier))
+    print("  " + " " * 8 + "".join(f"{g:>7}" for g in order)
+          + f"{'live':>7}{'top':>6}{'spread':>8}")
+
+    trouble = []
+    for tier in [t.level for t in TIERS]:
+        counts = collections.Counter(run_grade(_one_run(i, strategy, tier))
                                      for i in range(GRADE_RUNS))
-        seen += counts
-        row = "".join(f"{100 * counts.get(g, 0) / GRADE_RUNS:>6.0f}%" for g in order)
-        print(f"  tier {tier}  {row}")
+        share = {g: counts.get(g, 0) / GRADE_RUNS for g in order}
+        # the three numbers the guard reads, printed beside the row that
+        # produced them: a number nobody can see is a number nobody checks
+        live = sum(1 for g in order if share[g] >= LIVE_SHARE)
+        top = max(share.values())
+        spread, covered = 0, 0.0
+        for letter in sorted(order, key=lambda g: -share[g]):
+            if covered >= 0.90:
+                break
+            covered += share[letter]
+            spread += 1
+        print(f"  tier {tier}  " + "".join(f"{100 * share[g]:>6.0f}%" for g in order)
+              + f"{live:>7}{100 * top:>5.0f}%{spread:>8}")
+
+        unreachable = [g for g in order if share[g] < REACHABLE_SHARE]
+        if unreachable:
+            trouble.append(f"tier {tier} cannot reach {', '.join(unreachable)} - "
+                           f"a grade that cannot be earned is decoration")
+        if top > COLLAPSE_SHARE:
+            worst = max(order, key=lambda g: share[g])
+            trouble.append(f"{worst} takes {top:.0%} of tier {tier} alone - that "
+                           f"tier's ladder is one letter wearing a costume")
+        if live < MIN_LIVE_GRADES:
+            trouble.append(f"tier {tier} lands in only {live} grades worth the "
+                           f"name - it cannot tell its own outcomes apart")
     print()
-
-    total = sum(seen.values())
-    dead = [g for g in order if seen.get(g, 0) / total < 0.005]
-    if dead:
-        return [f"nothing earns {', '.join(dead)} - a grade that cannot be "
-                f"reached is decoration, not a ladder"]
-    biggest = max(order, key=lambda g: seen.get(g, 0))
-    if seen[biggest] / total > 0.5:
-        return [f"{biggest} swallows {seen[biggest] / total:.0%} of all runs - "
-                f"the ladder is one letter wearing a costume"]
-    return []
-
-
-#: How many runs per tier the grade table simulates.
-GRADE_RUNS = 250
+    return trouble
 
 #: Four ways a player can turn up to a robbery, from nothing to everything.
 KITS = (("bare", 0.00, None, 0), ("nervy", 0.03, "pipe", 0),
