@@ -10,7 +10,7 @@ import argparse
 import random
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from . import events as events_module
 from . import gear as gear_module
@@ -57,6 +57,25 @@ def _qty(game: Game, symbol: str, token: str, selling: bool) -> float:
         return float(token.replace(",", "").replace("$", ""))
     except ValueError:
         raise ValueError(f"'{token}' is not a quantity")
+
+
+def _answer_words() -> Dict[str, str]:
+    """Every option every standoff offers, plus a few friendlier spellings.
+
+    Built from encounter.KINDS so a new option is reachable the day it exists,
+    rather than the day somebody remembers to edit a list here.
+    """
+    from .encounter import KINDS
+
+    words = {option: option for kind in KINDS for option in kind.options}
+    words.update({"swing": "fight", "use": "weapon", "hand": "pay",
+                  "skint": "broke", "gas": "paygas", "sign": "sign",
+                  "quit": "walk", "sue": "lawyer"})
+    return {word: answer for word, answer in words.items()
+            if answer in {o for kind in KINDS for o in kind.options}}
+
+
+ANSWER_WORDS: Dict[str, str] = _answer_words()
 
 
 def handle(game: Game, raw: str) -> List[str]:
@@ -120,9 +139,17 @@ def handle(game: Game, raw: str) -> List[str]:
             return ["\n".join(["  They keep a few things under the counter."] + rows
                                + ["  " + ui.c("'carry pipe' to buy one. One at a time.", ui.GREY)])]
         return game.buy_weapon(args[0].lower())
-    if cmd in ("run", "fight", "swing", "weapon", "use", "pay", "hand"):
-        answer = {"swing": "fight", "use": "weapon", "hand": "pay"}.get(cmd, cmd)
-        return game.resolve(answer)
+    # Every answer any standoff offers, taken from the standoffs themselves.
+    #
+    # This used to be a hand-written list of seven words, and it had gone stale
+    # without anybody noticing: `broke`, `comply`, `lawyer`, `sign`, `check`,
+    # `walk`, `paygas` and `relay` were all unreachable from the terminal. A
+    # standoff blocks every other action, so four of the six kinds did not make
+    # the game harder, they ENDED it - the run could not be answered, moved or
+    # quit out of. Every rule test passed the whole time; nothing checked that
+    # a player could reach the rules. Found by playing it.
+    if cmd in ANSWER_WORDS:
+        return game.resolve(ANSWER_WORDS[cmd])
     if cmd in ("look", "l", ""):
         return []
     if cmd in ("dealer", "buygear"):

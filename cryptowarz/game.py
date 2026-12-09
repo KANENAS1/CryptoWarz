@@ -166,7 +166,19 @@ TOUT_ACCURACY = 0.70      # a guy who knows a guy, working one platform
 ASK_SHARE = 0.01
 ASK_MIN = 100.0
 ASK_MAX = 2_500.0
-TOUT_DISCOUNT = 0.5       # the tout charges less, and is worth less
+TOUT_DISCOUNT = 0.35      # the tout charges less, and is worth less
+#: How many of the best coins a tout might name. He has heard that something
+#: is moving and is not sure which; somebody riding the line knows exactly.
+#: This is the ONLY difference in what the two of them know, because the other
+#: version - a tout who named the biggest riser - was not a weaker signal but
+#: an inverted one, and cost 22 points of solvency to follow.
+#:
+#: Swept, not guessed. At top-3 the tout is still a 4-point tax; at top-2 and
+#: 35% of the leak's price he is level on survival (51% against 52% for
+#: ignoring every word, inside the noise) with a HIGHER ceiling. That is a
+#: legitimate thing to sell: a cheap wash that widens the run. The leak stays
+#: clearly better at 54% and a ceiling a third higher again.
+TOUT_SPREAD = 2
 
 # ------------------------------------------------------------------ the wheel
 #: Somebody has a prize wheel set up on the mezzanine at some stops. ONE SPIN
@@ -684,20 +696,36 @@ class Game:
         expected to go UP, which one hardest. If nothing is going up, nobody
         charges you for saying so.
         """
-        risky = [c for c in COINS if c.symbol != "USDC"]
-        best = None
-        for coin_ in risky:
-            if shrewd:
-                level = self.state.levels[coin_.symbol]
-                pull = coin_.pull * math.log(coin_.mid / level) if level > 0 else 0.0
-                value = self.state.running(coin_.symbol) + pull
-            else:
-                value = self.state.running(coin_.symbol)
+        from .backup import fnv1a
+
+        # Both sources ask the SHREWD question - what is climbing with room
+        # left to climb - because the other one is an anti-signal. A tout who
+        # named the biggest riser was naming, in a mean-reverting market, the
+        # coin most about to revert: following touts ran 30% solvent against
+        # 52% for ignoring them. Not a weak tip, a reliably bad one, and the
+        # terminal had nothing else to buy.
+        #
+        # What a tout lacks is not the question, it is the precision. He has
+        # heard that something is moving and he is not certain which. So he
+        # names one of the best few at random, and somebody actually riding
+        # the line names the best one.
+        scored = []
+        for coin_ in COINS:
+            if coin_.symbol == "USDC":
+                continue
+            level = self.state.levels[coin_.symbol]
+            pull = coin_.pull * math.log(coin_.mid / level) if level > 0 else 0.0
+            value = self.state.running(coin_.symbol) + pull
             if value < coin_.vol * TIP_MIN_RUN:      # not up, or not up enough
                 continue
-            if best is None or value > best[1]:
-                best = (coin_.symbol, value)
-        return best
+            scored.append((coin_.symbol, value))
+        if not scored:
+            return None
+        scored.sort(key=lambda pair: -pair[1])
+        if shrewd:
+            return scored[0]
+        roughly = scored[:TOUT_SPREAD]
+        return roughly[fnv1a(f"tout:{self.seed}:{self.day}") % len(roughly)]
 
     def _worth_gossiping_about(self, shrewd: bool = False):
         """What somebody tells you about, or None if nothing is worth saying.

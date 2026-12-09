@@ -785,6 +785,41 @@ ever climbs past 85%.
 The terminal has no platform — there is nobody else on that line — so `ask`
 there buys the tout, who works every station.
 
+### Two things found by playing it
+
+Both of these passed every test in the suite. Both were found in the first six
+days of an actual run.
+
+**Four of the six standoffs could not be answered from the terminal.** The CLI
+matched a hand-written list of seven words — `run`, `fight`, `pay` and a few
+spellings — and the standoff system had since grown `broke`, `comply`,
+`lawyer`, `sign`, `check`, `walk`, `paygas` and `relay`. A standoff blocks
+every other action, so a terminal player meeting a drainer or a gas spike could
+not answer it, could not move, and could not trade: the run was simply over.
+Every rule test passed throughout, because they all called `resolve()`
+directly. Nothing checked that a player could *reach* the rules. The list is
+now built from the standoffs themselves, so a new option works the day it
+exists, and a test walks every option of every kind in through the front door.
+
+**The tout was not a weak tip, it was an inverted one.** He named the biggest
+*riser* — which, in a market whose entire edge is mean reversion, is the coin
+most about to revert. Following touts ran **30% solvent against 52% for
+ignoring every word**, and since the terminal has no platform, the tout was the
+only word a terminal player could buy. It looked like a feature and it was a
+tax.
+
+Both sources ask the same question now: what is climbing *with room left*. What
+a tout lacks is precision, not judgement — he names one of the best two, and
+somebody riding the line names the best one. Swept rather than guessed:
+
+| | solvent | p90 |
+|---|---|---|
+| ignores every word | 52% | $297,338 |
+| **buys a tout** (top 2, 35% price) | **51%** | **$331,016** |
+| **buys a leak** (the best one, full price) | **54%** | **$407,518** |
+
+A cheap wash that widens the run, and a dearer word that is a real edge.
+
 ### What a word is worth, and what it costs
 
 Retuning two constants — the freshness window above, and an asking price that
@@ -1632,7 +1667,7 @@ it ran, where Python recorded the run's seed and the port didn't.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests     # 575 tests, no install needed
+python3 -m unittest discover -s tests     # 583 tests, no install needed
 make browser                              # what a suite cannot see (needs Playwright)
 ```
 

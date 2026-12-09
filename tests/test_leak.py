@@ -276,3 +276,77 @@ class TestAskingDoesNotMoveTheMarket(unittest.TestCase):
             self.skipTest("nothing running")
         self.assertEqual(a, b)
         self.assertEqual(first.tip, second.tip)
+
+
+class TestAToutIsImpreciseNotWrong(unittest.TestCase):
+    """The trap playing the game turned up.
+
+    The tout named the biggest RISER, which in a mean-reverting market is the
+    coin most about to revert. Following touts ran 30% solvent against 52% for
+    ignoring every word - not a weak tip, a reliably bad one. And the terminal
+    has no platform, so the tout was the only word a terminal player could buy.
+
+    Both sources ask the same question now. What a tout lacks is precision: he
+    names one of the best few, and somebody riding the line names the best one.
+    """
+
+    def test_both_sources_ask_the_same_question(self):
+        """A cheap source may be vaguer. It may not point the wrong way."""
+        from cryptowarz.game import TOUT_SPREAD
+
+        for seed in range(60):
+            game = warmed(seed, days=9)
+            shrewd = game._worth_buying_word_on(shrewd=True)
+            rough = game._worth_buying_word_on(shrewd=False)
+            if shrewd is None:
+                self.assertIsNone(rough, f"seed {seed}")
+                continue
+            self.assertIsNotNone(rough, f"seed {seed}")
+            self.assertGreater(rough[1], 0, f"seed {seed}: the tout points down")
+
+    def test_a_tout_names_one_of_the_best_few(self):
+        from cryptowarz.coins import COINS
+        from cryptowarz.game import TOUT_SPREAD
+
+        for seed in range(60):
+            game = warmed(seed, days=9)
+            rough = game._worth_buying_word_on(shrewd=False)
+            if rough is None:
+                continue
+            scored = []
+            for coin in COINS:
+                if coin.symbol == "USDC":
+                    continue
+                level = game.state.levels[coin.symbol]
+                import math
+                pull = coin.pull * math.log(coin.mid / level) if level > 0 else 0.0
+                value = game.state.running(coin.symbol) + pull
+                if value >= coin.vol * 0.5:
+                    scored.append((coin.symbol, value))
+            scored.sort(key=lambda pair: -pair[1])
+            best = [sym for sym, _ in scored[:TOUT_SPREAD]]
+            self.assertIn(rough[0], best, f"seed {seed}: tout named outside the best few")
+
+    def test_the_leak_names_the_best_one(self):
+        for seed in range(40):
+            game = warmed(seed, days=9)
+            shrewd = game._worth_buying_word_on(shrewd=True)
+            if shrewd is None:
+                continue
+            rough_values = [game._worth_buying_word_on(shrewd=False)[1]]
+            self.assertGreaterEqual(shrewd[1], max(rough_values),
+                                    f"seed {seed}: the leak is not the better word")
+
+    def test_which_one_the_tout_names_cannot_be_rerolled(self):
+        a, b = warmed(77, days=9), warmed(77, days=9)
+        self.assertEqual(a._worth_buying_word_on(shrewd=False),
+                         b._worth_buying_word_on(shrewd=False))
+
+    def test_a_tout_costs_a_fraction_of_a_leak(self):
+        from cryptowarz.game import TOUT_DISCOUNT
+
+        game = warmed(5)
+        game.player.cash = 60_000.0
+        self.assertAlmostEqual(game.ask_price(tout=True),
+                               game.ask_price() * TOUT_DISCOUNT)
+        self.assertLess(TOUT_DISCOUNT, 0.5, "a wash should not cost most of an edge")

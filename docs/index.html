@@ -993,7 +993,15 @@ const LEAK_ACCURACY = 0.95, TOUT_ACCURACY = 0.70;
 /* Buying a word beats ignoring one without being free money: 56% solvent
    against 53%, and 61% for being handed it for nothing. It was six times
    this, which on its own cost eleven points. */
-const ASK_SHARE = 0.01, ASK_MIN = 100, ASK_MAX = 2500, TOUT_DISCOUNT = 0.5;
+const ASK_SHARE = 0.01, ASK_MIN = 100, ASK_MAX = 2500, TOUT_DISCOUNT = 0.35;
+/* How many of the best coins a tout might name. Both sources ask the SHREWD
+   question - what is climbing with room left - because the other one is an
+   anti-signal: a tout naming the biggest riser was naming, in a mean-reverting
+   market, the coin most about to revert, and following touts ran 30% solvent
+   against 52% for ignoring them. What a tout lacks is precision, not the
+   question. He names one of the best few; somebody riding the line names the
+   best one. */
+const TOUT_SPREAD = 2;
 
 /* ------------------------------ the wheel -----------------------------
    Somebody has a prize wheel on the mezzanine at some stops. ONE SPIN PER STOP
@@ -1223,21 +1231,20 @@ Object.defineProperty(Game.prototype, "tip", {
    rather than something to buy. So a word you pay for answers the question you
    paid it: of the coins expected to go UP, which one hardest. */
 Game.prototype.worthBuyingWordOn = function (shrewd) {
-  let best = null;
+  const scored = [];
   for (const c of COINS) {
     if (c.symbol === "USDC") continue;
-    let value;
-    if (shrewd) {
-      const level = this.state.levels[c.symbol];
-      const pull = level > 0 ? c.pull * Math.log(c.mid / level) : 0;
-      value = this.state.running(c.symbol) + pull;
-    } else {
-      value = this.state.running(c.symbol);
-    }
+    const level = this.state.levels[c.symbol];
+    const pull = level > 0 ? c.pull * Math.log(c.mid / level) : 0;
+    const value = this.state.running(c.symbol) + pull;
     if (value < c.vol * TIP_MIN_RUN) continue;      // not up, or not up enough
-    if (!best || value > best[1]) best = [c.symbol, value];
+    scored.push([c.symbol, value]);
   }
-  return best;
+  if (!scored.length) return null;
+  scored.sort((a, b) => b[1] - a[1]);
+  if (shrewd) return scored[0];
+  const roughly = scored.slice(0, TOUT_SPREAD);
+  return roughly[fnv1a(`tout:${this.seed}:${this.day}`) % roughly.length];
 };
 Game.prototype.worthGossipingAbout = function (shrewd) {
   const risky = COINS.filter(c => c.symbol !== "USDC");
@@ -2892,7 +2899,7 @@ const SAVE_VERSION = 1;
    cached copy of this page plays by the old ones. A save carrying a stamp older
    than this build is a save written by a page that is still in somebody's
    cache. Bump it whenever the rules move. */
-const BUILD = "2026-12-09";
+const BUILD = "2026-12-09b";
 /* -------------------------- taking it with you -----------------------
    The save and the profile live in whatever browser you happened to play in.
    That is fine until a new phone, a cleared cache or a page saved to disk -
@@ -3425,6 +3432,7 @@ if (false) {
                      HISTORY_KEPT, SPARK_DAYS,
                      TIP_CHANCE, TIP_ACCURACY, TIP_MIN_RUN, TIP_FRESH_FOR,
                      LEAK_ACCURACY, TOUT_ACCURACY, ASK_SHARE, ASK_MIN, ASK_MAX,
+                     TOUT_SPREAD,
                      TOUT_DISCOUNT,
                      RETUNE_COST, MAX_NAME, displayName, cleanName, renameGear, retuneGear,
                      creditWheel, WHEEL, WHEEL_LINES,

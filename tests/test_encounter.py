@@ -552,3 +552,61 @@ class TestTheCard(unittest.TestCase):
         game.player.cash = 20.0
         game.buy_rides()
         self.assertEqual(S.from_dict(S.to_dict(game)).player.rides, 5)
+
+
+class TestEveryAnswerIsReachableFromTheTerminal(unittest.TestCase):
+    """A rule the player cannot reach is not a rule, it is a softlock.
+
+    The terminal's answer list was hand-written and had gone stale: `broke`,
+    `comply`, `lawyer`, `sign`, `check`, `walk`, `paygas` and `relay` were all
+    unreachable. Since a standoff blocks every other action, four of the six
+    kinds did not make the game harder - they ENDED it, with no way to answer,
+    move or quit. Every rule test passed throughout, because they all called
+    resolve() directly. Found by playing the game.
+    """
+
+    def test_the_terminal_accepts_every_option_every_kind_offers(self):
+        from cryptowarz.cli import ANSWER_WORDS
+        from cryptowarz.encounter import KINDS
+
+        for kind in KINDS:
+            for option in kind.options:
+                self.assertIn(option, ANSWER_WORDS.values(),
+                              f"{kind.key} offers '{option}' and the terminal "
+                              f"cannot say it")
+
+    def test_the_words_are_built_from_the_kinds_not_typed_out(self):
+        """So a new option is reachable the day it exists."""
+        from cryptowarz.cli import ANSWER_WORDS
+        from cryptowarz.encounter import KINDS
+
+        for option in {o for kind in KINDS for o in kind.options}:
+            self.assertEqual(ANSWER_WORDS.get(option), option,
+                             f"'{option}' does not answer to its own name")
+
+    def test_every_kind_can_actually_be_answered_end_to_end(self):
+        """Through handle(), the way a player reaches it."""
+        from cryptowarz.cli import handle
+        from cryptowarz.encounter import KINDS, open_standoff
+        from cryptowarz.game import Game
+
+        for kind in KINDS:
+            for option in kind.options:
+                game = Game(seed=7)
+                game.player.cash = 20_000.0
+                game.weapon = "bat"
+                open_standoff(game, kind.key)
+                self.assertIsNotNone(game.pending, kind.key)
+                handle(game, option)
+                if game.pending is None:
+                    continue
+                # Some answers BUY INFORMATION rather than end it - paying for
+                # an audit tells you whether the drainer is real and then asks
+                # again. That is the design, so the test is that you are never
+                # stuck, not that one word always finishes it.
+                follow = [o for o in game.choices()]
+                self.assertTrue(follow,
+                                f"{kind.key}/{option} left a standoff with no answers")
+                handle(game, str(follow[0]["key"]))
+                self.assertIsNone(game.pending,
+                                  f"{kind.key}/{option} left the player stuck")

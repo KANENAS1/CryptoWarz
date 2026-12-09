@@ -841,7 +841,7 @@ const out = {
     return {
       constants: { LEAK_ACCURACY: G.LEAK_ACCURACY, TOUT_ACCURACY: G.TOUT_ACCURACY,
                    ASK_SHARE: G.ASK_SHARE, ASK_MIN: G.ASK_MIN, ASK_MAX: G.ASK_MAX,
-                   TOUT_DISCOUNT: G.TOUT_DISCOUNT },
+                   TOUT_DISCOUNT: G.TOUT_DISCOUNT, TOUT_SPREAD: G.TOUT_SPREAD },
       prices: prices,
       picks: cases,
     };
