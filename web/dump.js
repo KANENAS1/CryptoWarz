@@ -834,7 +834,9 @@ const out = {
         h.state.trends[c.symbol] = setup.trends[c.symbol] || 0;
       }
       cases[name] = { loud: h.worthGossipingAbout(false),
-                      shrewd: h.worthGossipingAbout(true) };
+                      shrewd: h.worthGossipingAbout(true),
+                      buy_loud: h.worthBuyingWordOn(false),
+                      buy_shrewd: h.worthBuyingWordOn(true) };
     }
     return {
       constants: { LEAK_ACCURACY: G.LEAK_ACCURACY, TOUT_ACCURACY: G.TOUT_ACCURACY,

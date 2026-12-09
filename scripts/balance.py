@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cryptowarz.coins import COINS          # noqa: E402
+from cryptowarz.coins import BY_SYMBOL, COINS   # noqa: E402
 from cryptowarz.game import DAYS, Game      # noqa: E402
 from cryptowarz.stations import STATIONS    # noqa: E402
 
@@ -136,6 +136,63 @@ def dip_clear_vault_and_read_the_tide(game: Game) -> None:
     dip_clear_and_vault(game)
 
 
+def dip_clear_vault_and_follow_a_leak(game: Game) -> None:
+    """The same again, plus buying what somebody knows and acting on it.
+
+    The honest version: it PAYS the asking price, and it acts on the tip it is
+    actually handed, lies included - not on the signal underneath. Anything
+    else would measure an oracle rather than a player.
+
+    This row is here because the first thing it measured contradicted me. I had
+    said that the edge in this market is mean reversion and the right move
+    therefore never changes, so no information feature could ever pay. The
+    optimal KIND of play does not change - you buy something cheap - but WHICH
+    thing is cheapest-and-climbing does, and being told is worth real money.
+    What does not pay is knowing the weather, which is a different claim and
+    the one the measurements actually supported.
+    """
+    # the SAME housekeeping as "+ use the vault", so the only difference
+    # between the two rows is what gets bought
+    if game.station.has_vault and game.player.cash > game.player.cash_cap * 0.6:
+        try:
+            game.deposit(game.player.cash * 0.7)
+        except ValueError:
+            pass
+    _liquidate(game)
+    if game.station.has_shark and 0 < game.player.debt < game.player.cash * 0.55:
+        try:
+            game.repay(game.player.debt)
+        except ValueError:
+            pass
+    if game.station.has_upgrades and game.player.debt == 0 and game.player.cash > 40_000:
+        try:
+            game.buy_capacity()
+        except ValueError:
+            pass
+    if game.tip is None:
+        try:
+            game.ask_around(tout=False)
+        except (ValueError, KeyError):
+            pass
+    word = game.tip
+    symbol = None
+    if word and word.get("up"):
+        symbol = str(word["symbol"])
+    else:
+        avoid = str(word["symbol"]) if word else None
+        cheap = [c.symbol for c in COINS if c.symbol != "USDC" and c.symbol != avoid]
+        if cheap:
+            symbol = min(cheap, key=lambda s: (game.market.price(s) - BY_SYMBOL[s].low)
+                         / max(1e-9, BY_SYMBOL[s].high - BY_SYMBOL[s].low))
+    if symbol:
+        qty = game.max_buyable(symbol)
+        if qty > 0:
+            try:
+                game.buy(symbol, qty * 0.95)
+            except (ValueError, KeyError):
+                pass
+
+
 STRATEGIES = [
     ("do nothing", do_nothing),
     ("buy at random", at_random),
@@ -143,6 +200,7 @@ STRATEGIES = [
     ("+ clear the debt", dip_and_clear_debt),
     ("+ use the vault", dip_clear_and_vault),
     ("+ read the tide", dip_clear_vault_and_read_the_tide),
+    ("+ follow a leak", dip_clear_vault_and_follow_a_leak),
 ]
 
 

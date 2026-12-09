@@ -1044,9 +1044,10 @@ function renderWhisper(){
   const age = game.day - (tip.day || 0);
   $("whisper").innerHTML = `<div class="t">WORD ON THE PLATFORM</div>
     <div class="w">${esc(COIN[tip.symbol].name)} is
-      <b class="${tip.up ? "up" : "down"}">${tip.up ? "about to run" : "about to fall over"}</b>.</div>
-    <div class="age">${age <= 0 ? "JUST HEARD" : age + " DAY" + (age > 1 ? "S" : "") + " OLD"}
-      · HE MIGHT BE WRONG</div>`;
+      <b class="${tip.up ? "up" : "down"}">${tip.up ? "about to run" : "about to fall over"}</b>.
+      ${tip.from ? `<span class="n">— ${esc(String(tip.from))}</span>` : ""}</div>
+    <div class="age">${age <= 0 ? "GOOD TODAY" : age + " DAY" + (age > 1 ? "S" : "") + " OLD"}
+      · AND ONLY TODAY · HE MIGHT BE WRONG</div>`;
 }
 
 /* ------------------------------ the wheel ----------------------------- */

@@ -1976,6 +1976,33 @@ class TestLeakParity(unittest.TestCase):
                 self.assertEqual(theirs[0], mine[0], f"{name}/{key} coin")
                 self.assertAlmostEqual(theirs[1], mine[1], msg=f"{name}/{key} value")
 
+    def test_both_ports_agree_on_what_to_BUY(self):
+        """The paid question, which is a different one: of the coins expected
+        to go up, which hardest. A port that answered the gossip question here
+        would sell the same thing at the same price for a third of the value,
+        and nothing on screen would say so."""
+        for name, (levels, trends) in self.FIXED.items():
+            game = self._set_up(levels, trends)
+            for key, shrewd in (("buy_loud", False), ("buy_shrewd", True)):
+                mine = game._worth_buying_word_on(shrewd=shrewd)
+                theirs = self.js["picks"][name][key]
+                if mine is None:
+                    self.assertIsNone(theirs, f"{name}/{key}")
+                    continue
+                self.assertIsNotNone(theirs, f"{name}/{key}")
+                self.assertEqual(theirs[0], mine[0], f"{name}/{key} coin")
+                self.assertAlmostEqual(theirs[1], mine[1], msg=f"{name}/{key} value")
+
+    def test_a_paid_word_never_names_something_falling(self):
+        """What it is for. Measured at the old design: 41% of paid leaks named
+        a coin to avoid, and following them ran 16 points below ignoring them."""
+        for name, (levels, trends) in self.FIXED.items():
+            game = self._set_up(levels, trends)
+            for shrewd in (False, True):
+                found = game._worth_buying_word_on(shrewd=shrewd)
+                if found is not None:
+                    self.assertGreater(found[1], 0, f"{name}: paid word points down")
+
     def test_the_two_questions_really_are_different(self):
         """If they always agreed, the shrewd one would be decoration. In the
         stretched market SHIB is running hardest and is nearly at its ceiling,

@@ -164,3 +164,115 @@ class TestTheTipItLeaves(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAWordIsGoodTodayAndTodayOnly(unittest.TestCase):
+    """The most expensive constant in the game, measured at last.
+
+    TIP_FRESH_FOR was 3, and following whispers at that setting ran 37% solvent
+    against 53% for ignoring them entirely. Sixteen points WORSE than paying no
+    attention. The direction was never wrong - a tip is right about tomorrow
+    and silent about the day after - so three days meant three days of buying a
+    coin whose run was over. What decayed was the usefulness, and the accuracy
+    measurement that everyone had been quoting could not see it.
+    """
+
+    def test_a_whisper_dies_the_next_day(self):
+        game = warmed(21)
+        game.player.cash = 40_000.0
+        try:
+            game.ask_around()
+        except ValueError:
+            self.skipTest("nothing running")
+        self.assertIsNotNone(game.tip, "the word was not even good today")
+        game.day += 1
+        self.assertIsNone(game.tip, "a day-old whisper is still being offered")
+
+    def test_the_window_is_the_one_that_was_measured(self):
+        """A guard on a number, because the number is the feature. Changing it
+        is allowed; changing it by accident is not."""
+        from cryptowarz.game import TIP_FRESH_FOR
+
+        self.assertEqual(TIP_FRESH_FOR, 0,
+                         "a whisper kept past the day it arrives measured WORSE "
+                         "than ignoring whispers altogether")
+
+
+class TestWhatYouPayForPointsUp(unittest.TestCase):
+    """You asked what to buy. A tout naming something falling over is an
+    answer to a question nobody asked, and 41% of paid words used to be one."""
+
+    def test_a_paid_word_never_names_something_falling(self):
+        found_any = False
+        for seed in range(40):
+            game = warmed(seed, days=8)
+            for shrewd in (False, True):
+                found = game._worth_buying_word_on(shrewd=shrewd)
+                if found is not None:
+                    found_any = True
+                    self.assertGreater(found[1], 0, f"seed {seed}: paid word points down")
+        self.assertTrue(found_any, "no market in forty had anything to say")
+
+    def test_nobody_charges_you_for_having_nothing_to_say(self):
+        from cryptowarz.coins import COINS
+
+        game = warmed(31)
+        game.player.cash = 40_000.0
+        for coin in COINS:                       # a market going nowhere
+            game.state.trends[coin.symbol] = 0.0
+            game.state.levels[coin.symbol] = coin.mid
+        before = game.player.cash
+        with self.assertRaises(ValueError):
+            game.ask_around()
+        self.assertEqual(game.player.cash, before)
+
+    def test_free_gossip_may_still_be_about_anything(self):
+        """The dice man is not selling you anything, so he is allowed to tell
+        you a coin is falling over. The ranking only has to hold where money
+        changes hands."""
+        from cryptowarz.game import Game
+
+        game = Game(seed=3)
+        self.assertTrue(hasattr(game, "_worth_gossiping_about"))
+
+
+class TestAskingDoesNotMoveTheMarket(unittest.TestCase):
+    """Whether somebody lies to you is a hash, not a draw from the market.
+
+    It used to come off the run's own stream, so merely ASKING changed what the
+    prices then did. Strange on its face, and quietly ruinous to measurement:
+    two bots differing only in whether they ask were not playing the same
+    market from the first question onwards, which invalidated every comparison
+    anybody made of a tip-reading strategy.
+    """
+
+    def test_the_prices_are_where_they_would_have_been(self):
+        asked = never = None
+        for seed in (9, 12, 21, 33):
+            game = warmed(seed, days=8)
+            game.player.cash = 40_000.0
+            before = dict(game.state.levels)
+            state = game.rng.getstate()
+            try:
+                game.ask_around()
+            except ValueError:
+                continue
+            asked = dict(game.state.levels)
+            never = before
+            self.assertEqual(asked, never, f"seed {seed}: asking moved the prices")
+            self.assertEqual(game.rng.getstate(), state,
+                             f"seed {seed}: asking spent the market's dice")
+        self.assertIsNotNone(asked, "no market in four had anything to say")
+
+    def test_the_same_run_is_lied_to_the_same_way(self):
+        """Deterministic, so it cannot be rerolled by reloading."""
+        first = warmed(44, days=8)
+        second = warmed(44, days=8)
+        first.player.cash = second.player.cash = 40_000.0
+        try:
+            a = first.ask_around()
+            b = second.ask_around()
+        except ValueError:
+            self.skipTest("nothing running")
+        self.assertEqual(a, b)
+        self.assertEqual(first.tip, second.tip)

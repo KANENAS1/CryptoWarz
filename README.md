@@ -785,6 +785,37 @@ ever climbs past 85%.
 The terminal has no platform — there is nobody else on that line — so `ask`
 there buys the tout, who works every station.
 
+### What a word is worth, and what it costs
+
+Retuning two constants — the freshness window above, and an asking price that
+was six times too high — moved following a leak from **29% solvent with a p90
+of $84,702** to **53% and $407,518**. The same mechanic, the same signal: +24
+points of solvency and a ceiling nearly five times higher, with no change to
+what a leak knows.
+
+Against ignoring tips altogether it now runs level on survival (53% against
+52%) with a **40% higher ceiling**, which is the right shape for information.
+It does not make you safer. It makes you bigger.
+
+Two smaller things that were wrong and are now right:
+
+**A word you pay for answers the question you paid it.** Free gossip can be
+about anything, and the dice man is as likely to name a coin falling over as
+one running. That is fine when it costs nothing. It was not fine when you had
+just handed somebody money for it, and 41% of paid leaks did exactly that. A
+paid word now names the coin most expected to go *up*, and if nothing is going
+up, nobody charges you for saying so.
+
+**Asking no longer moves the market.** Whether somebody lies to you used to be
+a draw from the run's own random stream — the stream that sets the prices — so
+merely *asking a question changed what the market then did*. Strange on its
+face, and quietly ruinous to measurement: two bots differing only in whether
+they ask were not playing the same market from the first question onwards,
+which invalidated every comparison anybody made of a tip-reading strategy,
+including the first several in this investigation. It is a hash of the run, the
+day and the coin now: still deterministic, still impossible to reroll by
+reloading, and the prices stay where they would have been.
+
 ### The street board
 
 Money is gone in thirty days; a reputation is not. Lifts land on a **STREET**
@@ -1027,11 +1058,30 @@ press.
 
 **And somebody will tell you something.** When the dice come out, six times in
 ten the man running them has heard a rumour: a coin that's *about to run*, or
-*about to fall over*. It's good information and it is not an oracle — he's
-right about the run 85% of the time, but three days of market noise can bury a
-run, so **measured against what the price actually does, a tip lands 59% of the
-time.** A real edge, wrong often enough that believing one stays a decision.
-Whispers go stale after three days.
+*about to fall over*. He's right about the run 85% of the time, and measured
+against what the price then does, a tip lands about 59% of the time.
+
+**That number was true and it was the wrong number.** It says a whisper points
+the right way; it says nothing about whether acting on one pays. Nobody had
+measured that. When it was finally measured, a bot that followed whispers ran
+**37% solvent against 53% for ignoring them entirely** — not a weaker edge,
+*sixteen points worse than paying no attention at all.*
+
+The cause was one constant. Whispers went stale after **three days**, and a tip
+is right about tomorrow and silent about the day after, so a player who kept
+acting on one spent three days buying a coin whose run was over. What decayed
+was never the accuracy, which is why the accuracy measurement could not see it:
+
+| a whisper usable for | solvent | |
+|---|---|---|
+| **the day you hear it** | **61%** | worth +8 points |
+| + one more day | 52% | worth nothing |
+| + two more | 46% | |
+| + three more *(what shipped)* | 37% | **worse than deafness** |
+
+So a whisper is now good **today, and only today**. That is also the better
+game: a tip you can sit on is a schedule, and a tip you must act on is a
+decision.
 
 <details>
 <summary>A quiet consequence worth leaving in.</summary>
@@ -1210,6 +1260,39 @@ validator, not an opinion — where the signage green `#00933C` managed only 7.2
 and would have left a red-green trading game unreadable to exactly the people
 most likely to be squinting at it. Direction is never colour alone anyway: the
 end-marker is a triangle and the number beside it carries a sign.
+
+## Why the market is not being redesigned
+
+One strategy dominates this game. Measured, holding everything else equal:
+
+| what you buy | solvent |
+|---|---|
+| whatever is **lowest in its range** | **50%** |
+| whatever has the strongest run | 22% |
+| at random | 8% |
+| whatever is highest in its range | **0%** |
+
+Buying high is not merely worse, it is a zero. Mean reversion is the whole
+edge, and the plan was to weaken it so that information could matter.
+
+**Three attempts, all measured, all worse.** Letting the anchor go slack in a
+trending regime — so dips revert in chop and runs persist in a bull — cost
+thirteen points of solvency and pinned 9% of prices against their clamps,
+while a bot reading the weather still lost to one that just bought the dip.
+Letting each coin's fair value wander cost more and raised the value of
+information by less than the baseline it destroyed. Restricting the pool by
+beta lost every time, for a reason worth keeping: **the dip edge comes from
+optimising over all eleven coins every day**, so anything that narrows the
+choice costs more than the tilt gains.
+
+So the market stays as it is. What changed instead was the thing that was
+actually broken — being told *which* coin, and being told it in time. The
+optimal *kind* of play does not change in this market and probably should not;
+which particular thing is cheapest-and-climbing changes constantly, and that
+is where a decision lives.
+
+The losing rows stay in `make balance` as evidence. A row that fails is worth
+more than a paragraph claiming it would not.
 
 ## The tide: the board moves as one, and what that was worth
 
@@ -1549,7 +1632,7 @@ it ran, where Python recorded the run's seed and the port didn't.
 ## Tests
 
 ```bash
-python3 -m unittest discover -s tests     # 561 tests, no install needed
+python3 -m unittest discover -s tests     # 575 tests, no install needed
 make browser                              # what a suite cannot see (needs Playwright)
 ```
 

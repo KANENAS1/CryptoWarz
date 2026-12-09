@@ -290,7 +290,10 @@ def whisper(game: Game) -> str:
     name = get_coin(str(tip["symbol"])).name
     way = c("about to run", GREEN, True) if tip["up"] else c("about to fall over", RED, True)
     age = game.day - int(tip["day"])
-    when = "just heard" if age <= 0 else f"{age} day{'s' if age > 1 else ''} old"
+    # A whisper does not survive the day it arrives any more, so this only ever
+    # reads one way - and saying so is the point. The old window let a player
+    # sit on a tip for three days, which measured WORSE than ignoring tips.
+    when = "good today" if age <= 0 else f"{age} day{'s' if age > 1 else ''} old"
     return ("\n  " + c("WORD ON THE PLATFORM", YELL, True)
             + f"  {c(name, WHITE, True)} is {way}  {c('(' + when + ')', GREY)}")
 

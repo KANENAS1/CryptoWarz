@@ -357,13 +357,23 @@ const FARE_BUFFER = 0.01;
    noise, so three days of noise can bury it. A real edge, wrong often enough
    that believing one stays a decision. */
 const TIP_CHANCE = 0.6, TIP_ACCURACY = 0.85;
-const TIP_MIN_RUN = 0.5, TIP_FRESH_FOR = 3;
+/* TIP_FRESH_FOR is days AFTER the day you hear it, and zero is the whole
+   lesson. It was three, and three made the tip system a trap: a bot that
+   follows whispers at that setting runs 37% solvent against 53% for ignoring
+   them entirely. The direction was never wrong - a tip is right about
+   tomorrow and silent about the day after, so three days meant three days of
+   buying a coin whose run was over. Acted on the day it arrives the same
+   whisper is worth +8 points. See cryptowarz/game.py. */
+const TIP_MIN_RUN = 0.5, TIP_FRESH_FOR = 0;
 /* Word you go out and GET, rather than word that happens to you. Ranked on
    purpose: somebody riding the same trains knows more than a tout working one
    platform. The platform gave other players exactly one use - a coat to go
    through - and a system whose only verb is violence is a thin system. */
 const LEAK_ACCURACY = 0.95, TOUT_ACCURACY = 0.70;
-const ASK_SHARE = 0.06, ASK_MIN = 200, ASK_MAX = 6000, TOUT_DISCOUNT = 0.5;
+/* Buying a word beats ignoring one without being free money: 56% solvent
+   against 53%, and 61% for being handed it for nothing. It was six times
+   this, which on its own cost eleven points. */
+const ASK_SHARE = 0.01, ASK_MIN = 100, ASK_MAX = 2500, TOUT_DISCOUNT = 0.5;
 
 /* ------------------------------ the wheel -----------------------------
    Somebody has a prize wheel on the mezzanine at some stops. ONE SPIN PER STOP
@@ -584,6 +594,31 @@ Object.defineProperty(Game.prototype, "tip", {
    what is moving hardest WITH ROOM LEFT. The run plus the pull rather than the
    run alone, which is to say where the price is actually expected to go. That
    one lands 69%. Accuracy was never the lever; knowing the right thing was. */
+/* The best thing to BUY, or null if nobody has anything good.
+
+   Free gossip can be about anything - the dice man tells you what is loudest
+   and it is as often a coin falling over as one running. That is fine when it
+   costs nothing and not fine when you have just paid for it, which for one
+   release is exactly what you got: 41% of paid leaks named something to avoid
+   rather than something to buy. So a word you pay for answers the question you
+   paid it: of the coins expected to go UP, which one hardest. */
+Game.prototype.worthBuyingWordOn = function (shrewd) {
+  let best = null;
+  for (const c of COINS) {
+    if (c.symbol === "USDC") continue;
+    let value;
+    if (shrewd) {
+      const level = this.state.levels[c.symbol];
+      const pull = level > 0 ? c.pull * Math.log(c.mid / level) : 0;
+      value = this.state.running(c.symbol) + pull;
+    } else {
+      value = this.state.running(c.symbol);
+    }
+    if (value < c.vol * TIP_MIN_RUN) continue;      // not up, or not up enough
+    if (!best || value > best[1]) best = [c.symbol, value];
+  }
+  return best;
+};
 Game.prototype.worthGossipingAbout = function (shrewd) {
   const risky = COINS.filter(c => c.symbol !== "USDC");
   let best = null;
@@ -601,8 +636,14 @@ Game.prototype.worthGossipingAbout = function (shrewd) {
   }
   return best;
 };
+/* Whether somebody is lying to you is a hash of the run, the day and the coin,
+   NOT a draw from the market's own stream. Taking a draw from it meant that
+   merely ASKING changed what the market then did - strange on its face, and
+   quietly ruinous to measurement, because two bots that differ only in whether
+   they ask were not playing the same market from the first question onwards. */
 Game.prototype.writeTip = function (symbol, trend, accuracy, source) {
-  const goingUp = this.rng.random() < accuracy ? trend > 0 : trend <= 0;
+  const salt = `${this.seed}:${this.day}:${symbol}:${source}`;
+  const goingUp = (fnv1a(salt) % 10000) < accuracy * 10000 ? trend > 0 : trend <= 0;
   this.stats.tip = { symbol: symbol, up: goingUp, day: this.day, from: source };
   return goingUp;
 };
@@ -626,8 +667,8 @@ Game.prototype.askAround = function (tout) {
   if (this.player.cash + 1e-9 < price) {
     throw new Error(`that costs $${Math.round(price).toLocaleString()} and you have not got it`);
   }
-  const found = this.worthGossipingAbout(!tout);
-  if (!found) throw new Error("nobody has heard anything worth repeating today");
+  const found = this.worthBuyingWordOn(!tout);
+  if (!found) throw new Error("nobody has anything good to say today");
   this.player.cash -= price;
   const goingUp = this.writeTip(found[0], found[1],
                                 tout ? TOUT_ACCURACY : LEAK_ACCURACY,
@@ -2231,7 +2272,7 @@ const SAVE_VERSION = 1;
    cached copy of this page plays by the old ones. A save carrying a stamp older
    than this build is a save written by a page that is still in somebody's
    cache. Bump it whenever the rules move. */
-const BUILD = "2026-09-27b";
+const BUILD = "2026-12-09";
 /* -------------------------- taking it with you -----------------------
    The save and the profile live in whatever browser you happened to play in.
    That is fine until a new phone, a cleared cache or a page saved to disk -

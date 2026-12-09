@@ -121,8 +121,25 @@ TIP_ACCURACY = 0.85
 #: A coin has to be running hard RELATIVE TO ITS OWN NOISE before anyone gossips
 #: about it - a 4% run is a rumour on Bitcoin and a rounding error on WIF.
 TIP_MIN_RUN = 0.5
-#: How many days a whisper is worth anything.
-TIP_FRESH_FOR = 3
+#: How many days a whisper is worth anything AFTER the day you hear it.
+#:
+#: Zero, and that number is the whole lesson. It was three, and three made the
+#: tip system a trap: measured against a bot that ignores whispers entirely
+#: (53% solvent), one that follows them at the old setting came to 37%. Not
+#: "a weaker edge" - sixteen points WORSE than paying no attention.
+#:
+#: The direction was never wrong. The old note here proudly recorded that tips
+#: land about 59% of the time and called that a real edge, which measured the
+#: right thing and drew the wrong conclusion: a tip is right about tomorrow and
+#: says nothing about the day after, so a player who kept acting on it spent
+#: three days buying a coin whose run was over. What decays is not the accuracy
+#: but the usefulness, and nobody had measured the usefulness.
+#:
+#: Acted on the day it arrives, the same whisper is worth +8 points of
+#: solvency. Held one day longer it is worth nothing; held three it is poison.
+#: So it is good today, and today only, which is also the better game: a tip
+#: you can sit on is a schedule, and a tip you must act on is a decision.
+TIP_FRESH_FOR = 0
 
 # ----------------------------------------------------------------- a leak
 #: Word you go out and GET, rather than word that happens to you.
@@ -141,9 +158,14 @@ TOUT_ACCURACY = 0.70      # a guy who knows a guy, working one platform
 #: What asking costs, as a share of your pockets, bounded at both ends. Scaled
 #: to the run rather than flat: information is worth more when there is more
 #: riding on it, and a flat price stops mattering by day twenty.
-ASK_SHARE = 0.06
-ASK_MIN = 200.0
-ASK_MAX = 6_000.0
+#: Priced so that buying a word beats ignoring one without being free money:
+#: at these numbers a bot that buys a leak and acts on it the same day runs at
+#: 56% solvent against 53% for ignoring information, and 61% for being handed
+#: the same word for nothing. It was six times this, which on its own cost
+#: eleven points - information worth having, sold at a price that ate it.
+ASK_SHARE = 0.01
+ASK_MIN = 100.0
+ASK_MAX = 2_500.0
 TOUT_DISCOUNT = 0.5       # the tout charges less, and is worth less
 
 # ------------------------------------------------------------------ the wheel
@@ -646,6 +668,37 @@ class Game:
             return None
         return rumour
 
+    def _worth_buying_word_on(self, shrewd: bool = False):
+        """The best thing to BUY, or None if nobody has anything good.
+
+        Free gossip can be about anything - the dice man tells you what is
+        loudest and it is as often a coin falling over as one running. That is
+        fine when it costs nothing. It is not fine when you have just paid for
+        it, and for one release it was exactly what you got: measured, 41% of
+        paid leaks named something to avoid rather than something to buy, and
+        following them came to 38% solvent against 50% for ignoring them -
+        even free, even never lying. The signal was good. It was answering a
+        question nobody had asked.
+
+        So a word you pay for answers the question you paid it: of the coins
+        expected to go UP, which one hardest. If nothing is going up, nobody
+        charges you for saying so.
+        """
+        risky = [c for c in COINS if c.symbol != "USDC"]
+        best = None
+        for coin_ in risky:
+            if shrewd:
+                level = self.state.levels[coin_.symbol]
+                pull = coin_.pull * math.log(coin_.mid / level) if level > 0 else 0.0
+                value = self.state.running(coin_.symbol) + pull
+            else:
+                value = self.state.running(coin_.symbol)
+            if value < coin_.vol * TIP_MIN_RUN:      # not up, or not up enough
+                continue
+            if best is None or value > best[1]:
+                best = (coin_.symbol, value)
+        return best
+
     def _worth_gossiping_about(self, shrewd: bool = False):
         """What somebody tells you about, or None if nothing is worth saying.
 
@@ -680,8 +733,25 @@ class Game:
 
     def _write_tip(self, symbol: str, trend: float, accuracy: float,
                    source: str) -> bool:
-        """Record what you were told, right or wrong. Returns whether it is up."""
-        truthful = self.rng.random() < accuracy
+        """Record what you were told, right or wrong. Returns whether it is up.
+
+        Whether somebody is lying to you is decided by a hash of the run, the
+        day and the coin - NOT by a draw from the market's own stream.
+
+        That stream is what moves the prices. Taking a draw from it meant that
+        merely ASKING changed what the market then did, which is strange on its
+        face and quietly ruinous to measurement: two bots that differ only in
+        whether they ask are not playing the same market from the first
+        question onwards. Every comparison of a tip-reading strategy against
+        one that ignores tips was measuring two different markets. Hashing the
+        answer instead keeps it deterministic, keeps it un-rerollable - the
+        same run on the same day gets the same lie - and leaves the prices
+        exactly where they would have been.
+        """
+        from .backup import fnv1a
+
+        salt = f"{self.seed}:{self.day}:{symbol}:{source}"
+        truthful = (fnv1a(salt) % 10_000) < accuracy * 10_000
         going_up = (trend > 0) if truthful else (trend <= 0)
         self.stats["tip"] = {"symbol": symbol, "up": going_up, "day": self.day,
                              "from": source}
@@ -719,9 +789,9 @@ class Game:
         price = self.ask_price(tout)
         if self.player.cash + 1e-9 < price:
             raise ValueError(f"that costs ${price:,.0f} and you have not got it")
-        found = self._worth_gossiping_about(shrewd=not tout)
+        found = self._worth_buying_word_on(shrewd=not tout)
         if not found:
-            raise ValueError("nobody has heard anything worth repeating today")
+            raise ValueError("nobody has anything good to say today")
         self.player.cash -= price
         symbol, trend = found
         accuracy = TOUT_ACCURACY if tout else LEAK_ACCURACY
