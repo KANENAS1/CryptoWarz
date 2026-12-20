@@ -59,7 +59,7 @@ BANNER = r"""
   / __|_ _ _  _ _ __| |_ ___ / / /\ \ \__ _ _ _ ____
  | (__| '_| || | '_ \  _/ _ \ \ \/  \/ / _` | '_|_ /
   \___|_|  \_, | .__/\__\___/  \_/\__/\__,_|_| /__|
-           |__/|_|        thirty days · ten stops · one wallet
+           |__/|_|        thirty days · sixteen stops · one wallet
 """
 
 
