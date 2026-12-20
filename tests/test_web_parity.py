@@ -2014,3 +2014,40 @@ class TestLeakParity(unittest.TestCase):
         game = self._set_up(*self.FIXED["stretched"])
         self.assertEqual(game._worth_gossiping_about(shrewd=False)[0], "SHIB")
         self.assertNotEqual(game._worth_gossiping_about(shrewd=True)[0], "SHIB")
+
+
+class TestNoNativeModals(unittest.TestCase):
+    """A published artifact runs inside a SANDBOXED IFRAME.
+
+    A sandbox without allow-modals blocks native dialogs silently: confirm()
+    returns false, prompt() returns null, nothing is raised and nothing appears
+    on screen. Three things were dead there the whole time - starting a new run
+    past day one, naming yourself on the board, and renaming a piece of gear -
+    and each read as a button that does nothing, which is the worst kind of
+    broken because the player blames themselves.
+
+    Found by trying to start a new run on a phone, not by any test.
+    """
+
+    def test_the_page_never_calls_a_native_dialog(self):
+        import re as _re
+
+        html = (WEB / "index.html").read_text()
+        page = html[html.index("<script>", html.index("</style>")):]
+        # strip comments and strings so the words in prose do not count
+        code = _re.sub(r"/\*.*?\*/", "", page, flags=_re.S)
+        code = _re.sub(r"//[^\n]*", "", code)
+        code = _re.sub(r"`[^`]*`|'[^'\n]*'|\"[^\"\n]*\"", "''", code)
+        for banned in ("confirm", "prompt", "alert"):
+            found = _re.search(r"(?<![.\w])" + banned + r"\s*\(", code)
+            self.assertIsNone(found, f"the page calls {banned}() - a sandbox "
+                                     f"without allow-modals makes it a no-op")
+
+    def test_it_has_its_own_ask_instead(self):
+        html = (WEB / "index.html").read_text()
+        self.assertIn('id="askbox"', html, "no in-page dialog to replace them")
+        for fn in ("function askConfirm(", "function askFor("):
+            self.assertIn(fn, html)
+        sheets = html[html.index("const SHEETS ="):]
+        self.assertIn("askbox", sheets[:sheets.index("]")],
+                      "the dialog is not in SHEETS, so nothing will close it")

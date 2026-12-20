@@ -483,6 +483,19 @@ catch (e) { document.documentElement.dataset.framed = "1"; }
   </footer>
 </div>
 
+<div class="sheet" id="askbox">
+  <h3 id="askTitle">ARE YOU SURE?</h3>
+  <div class="d" id="askBody"></div>
+  <input id="askInput" spellcheck="false" hidden
+         style="width:100%;margin-top:12px;padding:12px;border-radius:8px;
+                border:1px solid var(--rule);background:var(--panel);
+                color:var(--paper);font:inherit;font-size:16px">
+  <div style="padding-top:12px;display:flex;gap:9px">
+    <button class="go" id="askYes">YES</button>
+    <button id="askNo" style="flex:0 0 auto;min-width:96px">CANCEL</button>
+  </div>
+</div>
+
 <div class="sheet" id="travel">
   <h3>WHERE TO? — ONE DAY EACH WAY</h3>
   <div class="sheetscroll" id="stops"></div>
@@ -1425,7 +1438,7 @@ function showFinal(){
    the others left two stacked full-screen panels, and the one later in the
    document silently swallowed every tap meant for the one beneath it. */
 const SHEETS = ["setup", "goals", "scores", "travel", "over", "backup", "standoff",
-                "platform", "lift"];
+                "platform", "lift", "askbox"];
 function openSheet(id){
   SHEETS.forEach(s => $(s).classList.toggle("on", s === id));
 }
@@ -1653,6 +1666,59 @@ async function fetchBoard(mode){
 /* Rows come from other people. Nothing from the store reaches innerHTML raw. */
 const esc = t => String(t == null ? "" : t)
   .replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+/* --------------------------- asking a question -----------------------
+   The page's own confirm() and prompt(), because the browser's do not work
+   where this game actually runs.
+
+   A published artifact is served inside a SANDBOXED IFRAME, and a sandbox
+   without allow-modals blocks native dialogs silently - window.confirm returns
+   false, window.prompt returns null, no error is raised and nothing appears on
+   screen. Three things were quietly dead there the whole time: starting a new
+   run past day one, naming yourself on the board, and renaming a piece of
+   gear. Each one read as a button that does nothing, which is the worst kind
+   of broken because the player blames themselves.
+
+   These resolve a promise instead, from the game's own sheets, so they work
+   anywhere the rest of the game does. */
+let askPending = null;
+function askClose(answer){
+  const settle = askPending;
+  askPending = null;
+  $("askInput").hidden = true;
+  closeSheets();
+  if (settle) settle(answer);
+}
+function askConfirm(title, body, yes){
+  return new Promise(settle => {
+    askPending = settle;
+    $("askTitle").textContent = title;
+    $("askBody").textContent = body;
+    $("askInput").hidden = true;
+    $("askYes").textContent = yes || "YES";
+    openSheet("askbox");
+  });
+}
+function askFor(title, body, value, yes){
+  return new Promise(settle => {
+    askPending = settle;
+    $("askTitle").textContent = title;
+    $("askBody").textContent = body;
+    const field = $("askInput");
+    field.hidden = false;
+    field.value = value == null ? "" : String(value);
+    $("askYes").textContent = yes || "SAVE";
+    openSheet("askbox");
+    setTimeout(() => { try { field.focus(); field.select(); } catch (e) {} }, 60);
+  });
+}
+$("askYes").addEventListener("click", () => {
+  askClose($("askInput").hidden ? true : $("askInput").value);
+});
+$("askNo").addEventListener("click", () => askClose($("askInput").hidden ? false : null));
+$("askInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") askClose($("askInput").value);
+});
 
 /* ---------------------------- the platform ---------------------------
    Other players, and what can be taken off them.
@@ -2303,7 +2369,7 @@ function gearList(){
    lost once to a range-delete that cut from a function's name to the next
    listener and took the listener with it; the buy button and the rename tap
    both silently became decoration. */
-$("goallist").addEventListener("click", e => {
+$("goallist").addEventListener("click", async e => {
   if (e.target.closest("#buygear")) {
     try {
       const said = game.buyGear();
@@ -2328,10 +2394,10 @@ $("goallist").addEventListener("click", e => {
   if (levelFor((profile.gear_wins || {})[key] || 0) < 1) {
     return flash(`Win a run holding ${piece.covers} to earn it first.`, false);
   }
-  const wanted = prompt(
-    `Name your ${piece.name}.\n\nLeave it empty to go back to the original.\n\n`
-    + `To move a win to another piece instead, type: move <${Object.keys(CLASSES).join("|")}>`
-    + `\n(it costs ${RETUNE_COST} wins to give 1)`,
+  const wanted = await askFor(`NAME YOUR ${piece.name.toUpperCase()}`,
+    `Leave it empty to go back to the original. To move a win to another piece `
+    + `instead, type: move <${Object.keys(CLASSES).join("|")}> `
+    + `(it costs ${RETUNE_COST} wins to give 1).`,
     displayName(profile, piece));
   if (wanted === null) return;
   try {
@@ -2480,8 +2546,9 @@ document.querySelector("#scores .tabs").addEventListener("click", e => {
   const b = e.target.closest("[data-tab]");
   if (b) { lbTab = b.dataset.tab; renderBoard(); }
 });
-$("rename").addEventListener("click", () => {
-  const typed = prompt("What name should the board show?", identity().name || "");
+$("rename").addEventListener("click", async () => {
+  const typed = await askFor("YOUR NAME", "What the board shows. It is the only "
+    + "thing that leaves this device.", identity().name || "");
   if (typed === null) return;
   setName(typed);
   profile = readProfile();
@@ -2569,9 +2636,12 @@ function boot(){
   cloudSettled = cloudRestore(mineAtBoot).then(() => platformBoot());
 }
 
-$("newgame").addEventListener("click", () => {
+$("newgame").addEventListener("click", async () => {
   if (game && !game.finished && game.day > 1
-      && !confirm("Abandon the run in progress and start over?")) return;
+      && !await askConfirm("START OVER?",
+            `You are on day ${game.day} with ${fmtMoney(game.player.cash
+              + game.player.vault + game.portfolioValue() - game.player.debt)} to your name. `
+            + `Abandoning it does not score it.`, "ABANDON IT")) return;
   openSetup();
 });
 $("again").addEventListener("click", openSetup);
